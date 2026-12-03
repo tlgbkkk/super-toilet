@@ -1,0 +1,6 @@
+.env
+serviceAccountKey.json
+data/
+__pycache__/
+*.pyc
+.venv/
