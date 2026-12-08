@@ -65,6 +65,8 @@ def _fmt_dur(sec: float) -> str:
 
 def color_segments(readings: pd.DataFrame, tol: float = 30, target_bins: int = 150) -> list[dict]:
     """Gom số đo thành các đoạn màu: trung bình theo bin, rồi gộp các bin liền kề có màu gần nhau (khoảng cách < tol)."""
+    if readings.empty or not {"r", "g", "b"}.issubset(readings.columns):
+        return []
     df = readings.dropna(subset=["r", "g", "b"])
     if df.empty:
         return []

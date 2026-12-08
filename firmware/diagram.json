@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "author": "nhom13",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "board-esp32-devkit-c-v4", "id": "esp", "top": 0, "left": 0, "attrs": {} },
+    { "type": "chip-tcs3200", "id": "color", "top": -200, "left": -200, "attrs": {} },
+    { "type": "chip-mq135",   "id": "gas",   "top": -200, "left": 40,   "attrs": {} },
+    { "type": "chip-fsr",     "id": "fsr",   "top": -200, "left": 240,  "attrs": {} },
+    { "type": "wokwi-servo",  "id": "servo", "top": 20,   "left": 300,  "attrs": {} },
+    { "type": "wokwi-rgb-led", "id": "led",  "top": 180,  "left": 300,  "attrs": { "common": "cathode" } }
+  ],
+  "connections": [
+    ["esp:25", "color:S0",  "green",  []],
+    ["esp:26", "color:S1",  "green",  []],
+    ["esp:27", "color:S2",  "green",  []],
+    ["esp:14", "color:S3",  "green",  []],
+    ["esp:33", "color:OUT", "orange", []],
+    ["esp:GND.1", "color:OE",  "black", []],
+    ["esp:3V3",   "color:VCC", "red",   []],
+    ["esp:GND.1", "color:GND", "black", []],
+
+    ["esp:34",    "gas:AO",  "blue",  []],
+    ["esp:3V3",   "gas:VCC", "red",   []],
+    ["esp:GND.1", "gas:GND", "black", []],
+
+    ["esp:35",    "fsr:OUT", "yellow", []],
+    ["esp:3V3",   "fsr:VCC", "red",    []],
+    ["esp:GND.1", "fsr:GND", "black",  []],
+
+    ["esp:18",    "servo:PWM", "orange", []],
+    ["esp:5V",    "servo:V+",  "red",    []],
+    ["esp:GND.1", "servo:GND", "black",  []],
+
+    ["esp:19",    "led:R",   "red",   []],
+    ["esp:21",    "led:G",   "green", []],
+    ["esp:22",    "led:B",   "blue",  []],
+    ["esp:GND.1", "led:COM", "black", []]
+  ],
+  "dependencies": {}
+}

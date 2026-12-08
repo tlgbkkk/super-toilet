@@ -29,7 +29,8 @@ def period_range(period: str, now: datetime):
 
 
 def sensor_since(since: datetime, now: datetime) -> datetime:
-    return max(since, now - timedelta(days=SENSOR_MAX_DAYS))
+    floor = (now - timedelta(days=SENSOR_MAX_DAYS)).replace(hour=0, minute=0, second=0, microsecond=0)
+    return max(since, floor)
 
 
 def localize(df: pd.DataFrame) -> pd.DataFrame:

@@ -34,3 +34,17 @@ ALLOW_FLUSH_WHEN_OCCUPIED = _env("ALLOW_FLUSH_WHEN_OCCUPIED", "false").lower() =
 OFFLINE_AFTER_S = int(_env("OFFLINE_AFTER_S", "90"))
 DETECT_BANNER_S = int(_env("DETECT_BANNER_S", "300"))
 DASH_REFRESH_S = int(_env("DASH_REFRESH_S", "5"))
+
+# MQTT (backend + tools)
+MQTT_HOST = _env("MQTT_HOST", "broker.hivemq.com")
+MQTT_PORT = int(_env("MQTT_PORT", "1883"))
+MQTT_BASE = _env("MQTT_BASE", "toilet")          # phai trung TOPIC_BASE trong firmware
+
+# Telegram (ID 6)
+TELEGRAM_TOKEN = _env("TELEGRAM_TOKEN", "")
+TELEGRAM_CHAT_ID = _env("TELEGRAM_CHAT_ID", "")
+TELEGRAM_COOLDOWN_S = int(_env("TELEGRAM_COOLDOWN_S", "300"))   # 5 phut moi loai
+LONG_SIT_S = int(_env("LONG_SIT_S", "1200"))                    # ngoi qua 20 phut
+
+# Giu phien su dung chua ghi de gan not so lan xa sau khi roi di
+SESSION_HOLD_S = int(_env("SESSION_HOLD_S", "120"))
