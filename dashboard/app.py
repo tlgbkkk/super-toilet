@@ -28,7 +28,7 @@ def store():
     return get_store()
 
 
-@st.cache_data(ttl=30, show_spinner=False)
+@st.cache_data(ttl=120, show_spinner=False)
 def load(collection: str, since_iso: str) -> pd.DataFrame:
     df = store().query(DEV, collection, pd.Timestamp(since_iso).to_pydatetime())
     return A.localize(df)
