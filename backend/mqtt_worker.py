@@ -163,7 +163,7 @@ class Bridge:
         local = ts.astimezone(ZoneInfo(config.TZ))
         self._notify("detect",
                      f"🚽 Phát hiện lúc {local:%H:%M}\nMức khí: {info['gas']:.0f}\n"
-                     f"Màu: R{info['r']:.0f} G{info['g']:.0f} B{info['b']:.0f}")
+                     f"Màu: R{info['r']:.0f} G{info['g']:.0f} B{info['b']:.0f} 💩")
 
     def _occupancy(self, p: dict):
         now = datetime.now(timezone.utc)

@@ -62,4 +62,4 @@ class DataHub:
 
     def fetched_at(self) -> datetime | None:
         with self._lock:
-            return min(self._fetched.values()) if len(self._fetched) == len(SPEC) else None
+            return min(self._fetched.values()) if len(self._fetched) == len(SPEC) else None 
