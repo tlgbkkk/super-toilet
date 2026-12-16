@@ -4,3 +4,7 @@ data/
 __pycache__/
 *.pyc
 .venv/
+
+*firebase-adminsdk*.json
+serviceAccountKey.json
+.env

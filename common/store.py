@@ -32,16 +32,21 @@ def _iso(o):
     raise TypeError(type(o))
 
 
-def _to_frame(rows: list[dict], since: datetime | None) -> pd.DataFrame:
+def _to_frame(rows: list[dict], since: datetime | None, limit: int | None = None) -> pd.DataFrame:
+    """rows -> DataFrame (ts UTC, đã sắp xếp). Mỗi dòng có `_id` để khử trùng khi đọc tăng dần."""
     df = pd.DataFrame(rows)
-    if df.empty:
+    if df.empty or "ts" not in df.columns:
         return pd.DataFrame({"ts": pd.to_datetime([], utc=True)})
     for c in TIME_COLS:
         if c in df.columns:
-            df[c] = pd.to_datetime(df[c], utc=True, format="ISO8601")
+            df[c] = pd.to_datetime(df[c], utc=True, format="ISO8601", errors="coerce")
+    df = df.dropna(subset=["ts"])
     if since is not None:
         df = df[df["ts"] >= pd.Timestamp(since)]
-    return df.sort_values("ts").reset_index(drop=True)
+    df = df.sort_values("ts", kind="stable")
+    if limit:
+        df = df.tail(limit)
+    return df.reset_index(drop=True)
 
 
 class LocalStore:
@@ -78,25 +83,29 @@ class LocalStore:
             for d in docs:
                 f.write(json.dumps(d, ensure_ascii=False, default=_iso) + "\n")
 
-    def query(self, device_id: str, collection: str, since: datetime | None = None) -> pd.DataFrame:
+    def query(self, device_id: str, collection: str, since: datetime | None = None,
+              limit: int | None = None) -> pd.DataFrame:
         p = self._dir(device_id) / f"{collection}.jsonl"
         rows = []
         if p.exists():
-            for line in p.read_text("utf-8").splitlines():
+            for i, line in enumerate(p.read_text("utf-8").splitlines()):
                 if line.strip():
-                    rows.append(json.loads(line))
-        return _to_frame(rows, since)
+                    d = json.loads(line)
+                    d["_id"] = f"L{i}"
+                    rows.append(d)
+        return _to_frame(rows, since, limit)
 
 
 class FirestoreStore:
     kind = "firestore"
 
-    def __init__(self, cred_path: str):
+    def __init__(self, cred):
+        """cred: đường dẫn file service account JSON, hoặc dict đã parse (dùng khi deploy)."""
         import firebase_admin
         from firebase_admin import credentials, firestore
 
         if not firebase_admin._apps:
-            firebase_admin.initialize_app(credentials.Certificate(cred_path))
+            firebase_admin.initialize_app(credentials.Certificate(cred))
         self.db = firestore.client()
 
     def _dev(self, device_id: str):
@@ -118,18 +127,32 @@ class FirestoreStore:
                 batch.set(col.document(), d)
             batch.commit()
 
-    def query(self, device_id: str, collection: str, since: datetime | None = None) -> pd.DataFrame:
+    def query(self, device_id: str, collection: str, since: datetime | None = None,
+              limit: int | None = None) -> pd.DataFrame:
         from google.cloud.firestore_v1.base_query import FieldFilter
 
         q = self._dev(device_id).collection(collection)
         if since is not None:
             q = q.where(filter=FieldFilter("ts", ">=", since))
-        rows = [s.to_dict() for s in q.order_by("ts").stream()]
+        q = q.order_by("ts")
+        if limit:   # lấy `limit` bản ghi MỚI NHẤT (limit_to_last bắt buộc dùng get(), không dùng stream())
+            snaps = q.limit_to_last(limit).get()
+        else:
+            snaps = q.stream()
+        rows = []
+        for sn in snaps:
+            d = sn.to_dict() or {}
+            d["_id"] = sn.id
+            rows.append(d)
         return _to_frame(rows, None)
 
 
 @lru_cache(maxsize=1)
 def get_store():
+    """Ưu tiên: FIREBASE_CREDENTIALS_JSON (nội dung JSON, dùng khi deploy) > file serviceAccountKey.json > LocalStore."""
+    raw = os.getenv("FIREBASE_CREDENTIALS_JSON", "").strip()
+    if raw:
+        return FirestoreStore(json.loads(raw))
     cred = config.FIREBASE_CREDENTIALS
     if cred and Path(cred).exists():
         return FirestoreStore(cred)

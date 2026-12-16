@@ -34,6 +34,7 @@ ALLOW_FLUSH_WHEN_OCCUPIED = _env("ALLOW_FLUSH_WHEN_OCCUPIED", "false").lower() =
 OFFLINE_AFTER_S = int(_env("OFFLINE_AFTER_S", "90"))
 DETECT_BANNER_S = int(_env("DETECT_BANNER_S", "300"))
 DASH_REFRESH_S = int(_env("DASH_REFRESH_S", "5"))
+DATA_TTL_S = int(_env("DATA_TTL_S", "30"))      # bao lâu dashboard mới hỏi Firestore lấy bản ghi mới (tiết kiệm lượt đọc)
 
 # MQTT (backend + tools)
 MQTT_HOST = _env("MQTT_HOST", "broker.hivemq.com")
