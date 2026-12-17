@@ -77,6 +77,22 @@ def _break_gaps(ts: pd.Series, y: pd.Series, factor: float = 6, min_gap_s: float
     return xs, ys
 
 
+def _gap_breaks(ts: pd.Series, min_gap_s: float = 900, max_values: int = 4000):
+    """Danh sách rangebreaks để NÉN các khoảng thiết bị im lặng lâu (> 15 phút) trên trục thời gian.
+
+    Plotly chỉ nén được theo từng bước đều nhau, nên liệt kê từng phút nằm trong khoảng trống (tối đa `max_values`).
+    """
+    ts = ts.reset_index(drop=True)
+    vals = []
+    for i in range(1, len(ts)):
+        a, b = ts.iloc[i - 1], ts.iloc[i]
+        if (b - a).total_seconds() > min_gap_s:
+            vals.extend(pd.date_range(a.ceil("min") + pd.Timedelta(minutes=1), b.floor("min") - pd.Timedelta(minutes=1), freq="min"))
+    if not vals or len(vals) > max_values:
+        return []
+    return [dict(values=[v.strftime("%Y-%m-%d %H:%M:%S") for v in vals], dvalue=60_000)]
+
+
 def _count_axis(fig, vmax):
     vmax = float(vmax) if pd.notna(vmax) else 1.0
     fig.update_yaxes(range=[0, max(1.0, vmax) * 1.3], rangemode="tozero")
@@ -89,53 +105,38 @@ def _bucket_axis(fig, freq):
 
 
 # ---------------------------------------------------------------- mức khí
-def gas_chart(readings: pd.DataFrame, sessions: pd.DataFrame, events: pd.DataFrame, threshold: float):
-    """Mức khí theo thời gian + ngưỡng mùi; nền xám = có người ngồi; ngôi sao = lúc ESP32 kết luận "phát hiện"."""
+def gas_chart(readings: pd.DataFrame, delta: float = 400):
+    """Mức khí MQ-135 (đường xanh) so với mức nền (đường đứt). Vùng tô = khí cao hơn nền.
+
+    Mức nền do ESP32 đo lúc khởi động; backend chỉ lưu `gas_threshold` = nền + MQ_DELTA nên nền = gas_threshold - delta.
+    """
     df = readings.dropna(subset=["gas"]) if "gas" in readings.columns else readings.iloc[0:0]
     if df.empty:
         return empty("Chưa có số đo khí trong khoảng này")
-    t0, t1 = df["ts"].iloc[0], df["ts"].iloc[-1]
+    df = df.reset_index(drop=True)
+    has_base = "gas_threshold" in df.columns and df["gas_threshold"].notna().any()
+    base = (df["gas_threshold"].ffill().bfill() - delta) if has_base else None
+
     fig = go.Figure()
-
-    shown = 0
-    if not sessions.empty and "exit" in sessions.columns:
-        for _, s in sessions.iterrows():
-            if pd.isna(s["exit"]) or s["exit"] < t0 or s["ts"] > t1:
-                continue
-            fig.add_vrect(x0=_nv(max(s["ts"], t0)), x1=_nv(min(s["exit"], t1)),
-                          fillcolor=BAND, line_width=0, layer="below")
-            shown += 1
-            if shown >= 80:
-                break
-    if shown:
-        fig.add_trace(go.Scatter(x=[None], y=[None], mode="markers", name="Có người ngồi",
-                                 marker=dict(symbol="square", size=12, color=BAND_LEGEND)))
-
-    if "gas_threshold" in df.columns and df["gas_threshold"].notna().any():
-        thr = df["gas_threshold"].ffill().bfill()
-        x, y = _break_gaps(_nv(df["ts"]), thr)
-        fig.add_trace(go.Scatter(x=x, y=y, mode="lines", name="Ngưỡng mùi", connectgaps=False,
-                                 line=dict(color=C_THR, width=1.5, dash="dash", shape="hv"),
-                                 hovertemplate="%{y:.0f}<extra>Ngưỡng</extra>"))
-    else:
-        fig.add_hline(y=threshold, line_dash="dash", line_color=C_THR, annotation_text=f"Ngưỡng {threshold:g}")
-
-    x, y = _break_gaps(_nv(df["ts"]), df["gas"])
-    fig.add_trace(go.Scatter(x=x, y=y, mode="lines+markers" if len(df) <= 150 else "lines", name="Mức khí MQ-135",
-                             line=dict(color=C_GAS, width=2), marker=dict(size=4), connectgaps=False,
+    xb = None
+    if base is not None:
+        xb, yb = _break_gaps(_nv(df["ts"]), base)
+        fig.add_trace(go.Scatter(x=xb, y=yb, mode="lines", connectgaps=False, name=f"Mức nền ({base.iloc[-1]:.0f})",
+                                 line=dict(color="#E8913A", width=2, dash="dash", shape="hv"),
+                                 hovertemplate="%{y:.0f}<extra>Nền</extra>"))
+    xg, yg = _break_gaps(_nv(df["ts"]), df["gas"])
+    fig.add_trace(go.Scatter(x=xg, y=yg, mode="lines+markers" if len(df) <= 300 else "lines", connectgaps=False,
+                             name="Mức khí", line=dict(color=C_GAS, width=2.5), marker=dict(size=5),
+                             fill="tonexty" if base is not None else None, fillcolor="rgba(47,127,211,0.18)",
                              hovertemplate="%{y:.0f}<extra>Khí</extra>"))
 
-    det = events[events["type"] == "detect"] if not events.empty and "type" in events.columns else events.iloc[0:0]
-    if not det.empty and "gas" in det.columns:
-        det = det[(det["ts"] >= t0) & (det["ts"] <= t1)].dropna(subset=["gas"])
-        if not det.empty:
-            fig.add_trace(go.Scatter(x=_nv(det["ts"]), y=det["gas"], mode="markers", name="Phát hiện",
-                                     marker=dict(symbol="star", size=15, color=C_DETECT, line=dict(width=1, color="#fff")),
-                                     hovertemplate="Phát hiện, khí %{y:.0f}<extra></extra>"))
-
+    lo = float(min(df["gas"].min(), base.min() if base is not None else df["gas"].min()))
+    hi = float(max(df["gas"].max(), base.max() if base is not None else df["gas"].max()))
+    pad = max(100.0, 0.15 * (hi - lo))                 # luôn chừa biên để đường phẳng vẫn nhìn thấy
     _layout(fig)
-    fig.update_yaxes(title_text="ADC", rangemode="tozero")
-    fig.update_xaxes(tickformat="%H:%M<br>%d/%m")
+    fig.update_xaxes(type="date", tickformat="%H:%M<br>%d/%m", tickangle=0, nticks=7,   # BẮT BUỘC: không để Plotly tự đoán kiểu trục
+                     rangebreaks=_gap_breaks(_nv(df["ts"])))                            # nén khoảng im lặng dài
+    fig.update_yaxes(title_text="ADC", range=[max(0.0, lo - pad), hi + pad])
     return fig
 
 

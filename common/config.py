@@ -28,6 +28,7 @@ API_KEY = _env("API_KEY", "")
 # Nghiệp vụ
 WATER_PER_FLUSH_L = float(_env("WATER_PER_FLUSH_L", "6"))
 GAS_THRESHOLD = float(_env("GAS_THRESHOLD", "400"))
+MQ_DELTA = float(_env("MQ_DELTA", "400"))            # PHẢI trùng MQ_DELTA trong firmware: mức nền = gas_threshold - MQ_DELTA
 FLUSH_COOLDOWN_S = int(_env("FLUSH_COOLDOWN_S", "10"))
 FLUSH_ACK_TIMEOUT_S = int(_env("FLUSH_ACK_TIMEOUT_S", "15"))
 ALLOW_FLUSH_WHEN_OCCUPIED = _env("ALLOW_FLUSH_WHEN_OCCUPIED", "false").lower() == "true"

@@ -5,19 +5,19 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from datetime import datetime, timedelta, timezone  # noqa: E402
+from datetime import datetime, timedelta, timezone
 
-import pandas as pd  # noqa: E402
-import requests  # noqa: E402
-import streamlit as st  # noqa: E402
-from streamlit.errors import StreamlitAPIException  # noqa: E402
+import pandas as pd
+import requests
+import streamlit as st
+from streamlit.errors import StreamlitAPIException
 
-from common import config  # noqa: E402
-from common.status import device_view, iso, parse_dt  # noqa: E402
-from common.store import get_store  # noqa: E402
-from dashboard import analytics as A  # noqa: E402
-from dashboard import charts as C  # noqa: E402
-from dashboard.data import WINDOW_DAYS, DataHub  # noqa: E402
+from common import config
+from common.status import device_view, iso, parse_dt
+from common.store import get_store
+from dashboard import analytics as A
+from dashboard import charts as C
+from dashboard.data import WINDOW_DAYS, DataHub
 
 st.set_page_config(page_title="Super Toilet", layout="wide")
 DEV = config.DEVICE_ID
@@ -31,7 +31,6 @@ def store():
 
 @st.cache_resource
 def hub() -> DataHub:
-    """Một DataHub dùng chung cho mọi phiên xem: đọc Firestore tăng dần, cache `DATA_TTL_S` giây."""
     return DataHub(store(), DEV, ttl=config.DATA_TTL_S)
 
 
@@ -82,7 +81,7 @@ def call_flush():
         flash(detail.get("message", f"Lỗi {r.status_code}"))
 
 
-# ---------------------------------------------------------------- sidebar
+# sidebar
 with st.sidebar:
     st.markdown("### Super Toilet Dashboard")
     page = st.radio("Điều hướng", ["Tổng quan", "Lịch sử sử dụng"], label_visibility="collapsed", key="page")
@@ -121,7 +120,7 @@ def current_color(status: dict, readings: pd.DataFrame):
     return None
 
 
-# ---------------------------------------------------------------- tổng quan
+# tổng quan
 @st.fragment(run_every=config.DASH_REFRESH_S)
 def live(period: str):
     if "flash" in st.session_state:
@@ -136,7 +135,7 @@ def live(period: str):
 
     try:
         sessions_all, events_all, readings_all = load("sessions"), load("events"), load("readings")
-    except Exception as e:  # noqa: BLE001  (mất mạng, sai quyền Firestore, thiếu credentials...)
+    except Exception as e:
         st.error(f"Không đọc được dữ liệu từ {store().kind}: {e}")
         return
     sessions, events = A.from_time(sessions_all, since), A.from_time(events_all, since)
@@ -182,10 +181,9 @@ def live(period: str):
         )
 
     k = A.kpis(sessions, events)
-    m1, m2, m3 = st.columns(3)
+    m1, m2 = st.columns(2)
     m1.metric("Tần suất sử dụng", f"{k['usage']} lần", A.PERIOD_LABEL[period], delta_color="off")
-    m2.metric("Lượng nước tiêu thụ", f"{k['water_l']:g} lít", "ước tính", delta_color="off")
-    m3.metric("Thời gian sử dụng TB", A.fmt_mmss(k["avg_sit_s"]), "trung bình mỗi lần", delta_color="off")
+    m2.metric("Thời gian sử dụng TB", A.fmt_mmss(k["avg_sit_s"]), "trung bình mỗi lần", delta_color="off")
 
     def card(title, fig, key, caption=None):
         with st.container(border=True):
@@ -196,9 +194,9 @@ def live(period: str):
 
     hours = A.SENSOR_HOURS[period]
     st.subheader("Cảm biến")
-    card(f"Mức khí MQ-135 so với ngưỡng ({hours} giờ gần nhất)",
-         C.gas_chart(readings, A.from_time(sessions_all, A.sensor_since(period, now)), events_all, config.GAS_THRESHOLD),
-         "gas", "Nền xám: có người ngồi · ngôi sao: ESP32 kết luận “phát hiện” · đường đứt: ngưỡng mùi")
+    card(f"Mức khí MQ-135 so với mức nền ({hours} giờ gần nhất)", C.gas_chart(readings, config.MQ_DELTA), "gas",
+         f"Đường đứt: mức nền ESP32 đo lúc khởi động · vùng tô: khí cao hơn nền · ESP32 báo có mùi khi khí cao hơn nền "
+         f"quá {config.MQ_DELTA:g} và giữ đủ lâu")
 
     with st.container(border=True):
         st.markdown(f"**Màu nước trong bồn ({hours} giờ gần nhất)**")
@@ -221,7 +219,6 @@ def live(period: str):
     sit = A.mean_by_bucket(sessions, "sit_seconds", idx, freq)
     detect = A.count_by_bucket(A.events_of(events, "detect"), idx, freq)
     flush = A.count_by_bucket(A.events_of(events, "flush"), idx, freq)
-    water = flush * config.WATER_PER_FLUSH_L
     unit = "giờ" if freq == "h" else "ngày"
 
     r1 = st.columns(2)
@@ -229,11 +226,7 @@ def live(period: str):
         card(f"Số lần sử dụng theo {unit}", C.usage_counts(usage, freq), "usage")
     with r1[1]:
         card("Thời gian ngồi trung bình", C.avg_sit(sit, freq), "sit")
-    r2 = st.columns(2)
-    with r2[0]:
-        card("Số lần phát hiện và số lần xả", C.detect_and_flush(detect, flush, freq), "detflush")
-    with r2[1]:
-        card("Lượng nước tiêu hao ước tính", C.water(water, freq), "water")
+    card("Số lần phát hiện và số lần xả", C.detect_and_flush(detect, flush, freq), "detflush")
 
     with st.container(border=True):
         st.markdown("**Lịch sử phiên gần đây**")
@@ -255,11 +248,11 @@ def history_page():
     end = pd.Timestamp(rng[1], tz=config.TZ) + pd.Timedelta(days=1)
 
     try:
-        if (now - start.to_pydatetime()).days < WINDOW_DAYS["sessions"] - 1:     # còn trong cửa sổ của DataHub
+        if (now - start.to_pydatetime()).days < WINDOW_DAYS["sessions"] - 1:
             sessions, events = load("sessions"), load("events")
         else:
             sessions, events = load_range("sessions", start.isoformat()), load_range("events", start.isoformat())
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         st.error(f"Không đọc được dữ liệu từ {store().kind}: {e}")
         return
     sessions, events = A.from_time(sessions, start), A.from_time(events, start)
@@ -267,18 +260,11 @@ def history_page():
     events = events[events["ts"] < end] if not events.empty else events
 
     k = A.kpis(sessions, events)
-    a, b, c, d = st.columns(4)
+    a, b, c = st.columns(3)
     a.metric("Số phiên", k["usage"])
     b.metric("Có phát hiện", int(sessions["detected"].fillna(False).astype(bool).sum())
              if "detected" in sessions.columns and not sessions.empty else 0)
-    c.metric("Lượng nước ước tính", f"{k['water_l']:g} lít")
-    d.metric("Ngồi trung bình", A.fmt_mmss(k["avg_sit_s"]))
-
-    with st.container(border=True):
-        st.markdown("**Các phiên theo giờ trong ngày**")
-        st.caption("Mỗi thanh là một phiên (nâu = có phát hiện). Phiên ngắn được vẽ dày tối thiểu 5 phút cho dễ thấy; "
-                   "rê chuột để xem thời gian ngồi thật.")
-        st.plotly_chart(C.sessions_timeline(sessions), width="stretch", key="chart_timeline")
+    c.metric("Ngồi trung bình", A.fmt_mmss(k["avg_sit_s"]))
 
     only = st.checkbox("Chỉ hiện phiên có phát hiện")
     status = store().get_status(DEV)
