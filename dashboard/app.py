@@ -148,7 +148,7 @@ def live(period: str):
 
     c1, c2 = st.columns(2)
     with c1:
-        with st.container(border=True, height=200):
+        with st.container(border=True, height=225):
             st.caption("Có người sử dụng")
             st.markdown(f"## {'Có' if view['occupied'] else 'Không'}")
             if open_since:
@@ -156,7 +156,7 @@ def live(period: str):
             else:
                 st.caption("Từ cảm biến lực FSR")
     with c2:
-        with st.container(border=True, height=200):
+        with st.container(border=True, height=225):
             st.caption("Trạng thái xả nước")
             st.markdown(f"## {'Đang xả' if view['flushing'] else 'Sẵn sàng'}")
 
